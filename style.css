@@ -1,0 +1,447 @@
+* {
+    box-sizing: border-box;
+}
+
+
+body {
+    background-color: #111;
+    color: #fff;
+    margin: 0;
+    padding: 12px 16px;
+    font-family: monospace;
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+}
+
+.hidden {
+    display: none !important;
+}
+
+/* スタート＆説明画面 */
+.title-screen {
+    width: 100%;
+    max-width: 920px;
+    min-height: calc(100vh - 24px);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
+
+.title-card {
+    width: 100%;
+    background-color: #181818;
+    border: 2px solid #555;
+    border-radius: 6px;
+    padding: 28px 32px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+}
+
+.game-title {
+    margin: 0 0 6px;
+    font-size: clamp(22px, 3vw, 30px);
+    color: #ff0;
+    text-align: center;
+}
+
+.game-subtitle {
+    margin: 0 0 14px;
+    font-size: 14px;
+    color: #0ff;
+    text-align: center;
+}
+
+.best-score-banner {
+    margin: 0 auto 20px;
+    max-width: 360px;
+    padding: 8px 14px;
+    background-color: #211c10;
+    border: 1px solid #fa0;
+    border-radius: 4px;
+    text-align: center;
+    font-size: 15px;
+    font-weight: bold;
+    color: #fc4;
+}
+
+.guide-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 18px;
+    margin-bottom: 24px;
+}
+
+.guide-section {
+    background-color: #111;
+    border: 1px solid #444;
+    border-radius: 4px;
+    padding: 14px 16px;
+}
+
+.guide-section h2 {
+    margin: 0 0 10px;
+    font-size: 16px;
+    color: #8cf;
+    border-bottom: 1px solid #333;
+    padding-bottom: 6px;
+}
+
+.guide-section ul {
+    margin: 0;
+    padding-left: 18px;
+    font-size: 13px;
+    line-height: 1.7;
+    color: #ddd;
+}
+
+.title-actions {
+    display: flex;
+    justify-content: center;
+}
+
+.primary-btn {
+    font-family: monospace;
+    font-size: 18px;
+    font-weight: bold;
+    padding: 12px 32px;
+    background-color: #224466;
+    color: #fff;
+    border: 2px solid #8cf;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: background-color 0.15s, transform 0.1s;
+}
+
+.primary-btn:hover {
+    background-color: #2f5c8a;
+}
+
+.primary-btn:active {
+    transform: translateY(1px);
+}
+
+.help-toggle-btn {
+    margin-left: auto;
+    font-family: monospace;
+    font-size: 12px;
+    padding: 3px 10px;
+    background-color: #2a2a2a;
+    color: #8cf;
+    border: 1px solid #666;
+    border-radius: 3px;
+    cursor: pointer;
+}
+
+.help-toggle-btn:hover {
+    background-color: #3a3a3a;
+}
+
+/* ゲーム本編レイアウト */
+.game-shell {
+    width: 100%;
+    max-width: 1160px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+#status {
+    font-size: clamp(13px, 1.4vw, 16px);
+    font-weight: bold;
+    background-color: #181818;
+    border: 2px solid #444;
+    padding: 8px 12px;
+    border-radius: 4px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+}
+
+.game-container {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    align-items: flex-start;
+    justify-content: center;
+}
+
+.left-column {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    max-width: 100%;
+}
+
+.main-board-wrapper {
+    border: 2px solid #555;
+    background-color: #000;
+    padding: 6px;
+    border-radius: 4px;
+    max-width: 100%;
+    overflow: auto;
+}
+
+.side-column {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    width: 340px;
+    max-width: 100%;
+    flex: 1 1 300px;
+}
+
+.minimap-box {
+    border: 2px solid #555;
+    padding: 8px 10px;
+    background-color: #1a1a1a;
+    border-radius: 4px;
+}
+
+.minimap-title {
+    font-size: 14px;
+    font-weight: bold;
+    margin-bottom: 6px;
+    color: #0ff;
+}
+
+#minimap {
+    background-color: #000;
+    border: 1px solid #444;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 4px;
+    overflow: auto;
+    max-width: 100%;
+}
+
+.panel-box {
+    border: 2px solid #555;
+    padding: 10px 12px;
+    background-color: #1a1a1a;
+    border-radius: 4px;
+}
+
+.panel-title {
+    font-size: 15px;
+    font-weight: bold;
+    border-bottom: 1px solid #444;
+    padding-bottom: 4px;
+    margin-bottom: 8px;
+    color: #8cf;
+}
+
+.equipment-info {
+    font-size: 14px;
+    line-height: 1.65;
+    margin-bottom: 12px;
+}
+
+#inventory-list {
+    line-height: 1.5;
+    font-size: 13px;
+    max-height: 200px;
+    overflow-y: auto;
+    padding-right: 4px;
+}
+
+.inventory-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 4px;
+    padding: 2px 4px;
+    border-radius: 3px;
+}
+
+.inventory-row.selected {
+    background-color: #26384d;
+    outline: 1px solid #8cf;
+}
+
+.selected-item-box {
+    margin-top: 10px;
+    padding: 8px 10px;
+    background-color: #121b24;
+    border: 1px solid #8cf;
+    border-radius: 4px;
+}
+
+.selected-item-title {
+    font-size: 11px;
+    color: #8cf;
+    margin-bottom: 3px;
+}
+
+.selected-item-name {
+    font-size: 13px;
+    font-weight: bold;
+    color: #ff0;
+    margin-bottom: 4px;
+}
+
+.selected-item-desc {
+    font-size: 12px;
+    color: #ddd;
+    line-height: 1.45;
+    margin-bottom: 8px;
+}
+
+.selected-item-actions {
+    display: flex;
+    gap: 6px;
+}
+
+.confirm-btn {
+    flex: 1;
+    font-family: monospace;
+    font-size: 12px;
+    font-weight: bold;
+    padding: 5px 8px;
+    background-color: #1f4d2e;
+    color: #fff;
+    border: 1px solid #6f6;
+    border-radius: 3px;
+    cursor: pointer;
+}
+
+.confirm-btn:hover {
+    background-color: #2b6940;
+}
+
+.cancel-btn {
+    font-family: monospace;
+    font-size: 12px;
+    padding: 5px 8px;
+    background-color: #333;
+    color: #ccc;
+    border: 1px solid #666;
+    border-radius: 3px;
+    cursor: pointer;
+}
+
+.cancel-btn:hover {
+    background-color: #444;
+}
+
+.gameover-box {
+    margin-top: 10px;
+    padding: 10px;
+    background-color: #2b1114;
+    border: 1px solid #f66;
+    border-radius: 4px;
+}
+
+.gameover-title {
+    font-size: 15px;
+    font-weight: bold;
+    color: #f77;
+    margin-bottom: 4px;
+}
+
+.gameover-summary {
+    font-size: 12px;
+    color: #ffd;
+    line-height: 1.45;
+    margin-bottom: 8px;
+}
+
+.return-title-btn {
+    width: 100%;
+    font-family: monospace;
+    font-size: 12px;
+    font-weight: bold;
+    padding: 6px 8px;
+    background-color: #5c1e24;
+    color: #fff;
+    border: 1px solid #f88;
+    border-radius: 3px;
+    cursor: pointer;
+}
+
+.return-title-btn:hover {
+    background-color: #782730;
+}
+
+.action-btn {
+    width: 100%;
+    font-family: monospace;
+    font-size: 13px;
+    font-weight: bold;
+    padding: 7px 10px;
+    background-color: #4a2222;
+    color: #fff;
+    border: 1px solid #f88;
+    border-radius: 4px;
+    cursor: pointer;
+}
+
+.action-btn:hover {
+    background-color: #662e2e;
+}
+
+.controls-help {
+    margin-top: 10px;
+    padding-top: 8px;
+    border-top: 1px dashed #333;
+    font-size: 11px;
+    color: #aaa;
+    line-height: 1.5;
+}
+
+#message-log-container {
+    width: 100%;
+}
+
+.log-title {
+    font-size: 13px;
+    font-weight: bold;
+    margin-bottom: 4px;
+    color: #8cf;
+}
+
+#message-log {
+    background-color: #1a1a1a;
+    border: 2px solid #555;
+    padding: 8px 12px;
+    height: 115px;
+    overflow-y: auto;
+    font-size: 13px;
+    line-height: 1.45;
+    color: #ff0;
+    border-radius: 4px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.log-item {
+    margin: 0;
+    padding: 0;
+}
+
+@media (max-width: 980px) {
+    .game-container {
+        flex-direction: column;
+        align-items: center;
+    }
+
+    .left-column,
+    .side-column {
+        width: 100%;
+        max-width: 684px;
+        flex: none;
+    }
+}
+
+@media (max-width: 720px) {
+    .guide-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .title-card {
+        padding: 20px 18px;
+    }
+}
