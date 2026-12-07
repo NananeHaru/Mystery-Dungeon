@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>不思議のダンジョン風ゲーム</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    
+    
+    <!-- スタート＆ゲーム説明画面 -->
+    <div id="title-screen" class="title-screen">
+        <div class="title-card">
+            <h1 class="game-title">不思議のダンジョン風ローグライク</h1>
+            <p class="game-subtitle">〜 深層100階を目指すターン制ダンジョン探索 〜</p>
+
+            <div class="best-score-banner">
+                最高到達階層: <span id="best-floor-display">1F</span>
+            </div>
+
+            <div class="guide-grid">
+                <div class="guide-section">
+                    <h2>ゲームの目的とルール</h2>
+                    <ul>
+                        <li>階段を下りて下の階層へ進み、深層到達を目指します。</li>
+                        <li>自分が1回行動するごとに、敵も1回行動するターン制です。</li>
+                        <li>移動や足踏みをすると<strong>満腹度</strong>が少しずつ減り、0になると毎ターンHPが減ります。</li>
+                        <li>満腹度が残っている間は、歩行や足踏みでHPが自然回復します。</li>
+                    </ul>
+                </div>
+
+                <div class="guide-section">
+                    <h2>基本操作</h2>
+                    <ul>
+                        <li><strong>移動・攻撃：</strong> W(上) A(左) S/X(下) D(右) / 矢印キー</li>
+                        <li><strong>斜め移動：</strong> Q(左上) E(右上) Z(左下) C(右下)</li>
+                        <li><strong>向き変更：</strong> Shift + 移動キー（ターン消費なし）</li>
+                        <li><strong>向いている方向へ攻撃：</strong> K または「攻撃を振る」ボタン</li>
+                        <li><strong>足踏み：</strong> Space または .（1ターン経過）</li>
+                        <li><strong>階段を下りる：</strong> 階段の上で Enter</li>
+                        <li><strong>アイテム使用：</strong> 2桁(01〜20) またはクリックで選択 → Enter または K で実行</li>
+                    </ul>
+                </div>
+            </div>
+
+            <div class="title-actions">
+                <button id="start-game-btn" type="button" class="primary-btn">ダンジョンへ挑む</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ゲーム本編画面（初期状態は非表示） -->
+    <div id="game-shell" class="game-shell hidden">
+        <!-- ステータス表示 -->
+        <div id="status">
+            階層: <span id="floor" style="color: #0ff;">1</span>F &nbsp;|&nbsp;
+            Lv: <span id="player-lv" style="color: #ff0;">1</span> &nbsp;|&nbsp;
+            EXP: <span id="player-exp" style="color: #cf8;">0</span> / <span id="player-nextexp" style="color: #cf8;">10</span> &nbsp;|&nbsp;
+            HP: <span id="player-hp" style="color: #0f0;">20</span> / <span id="player-maxhp">20</span> &nbsp;|&nbsp;
+            満腹: <span id="player-belly" style="color: #fa0;">100</span> / <span id="player-maxbelly">100</span> &nbsp;|&nbsp;
+            攻撃: <span id="player-atk" style="color: #f88;">3</span> &nbsp;|&nbsp;
+            防御: <span id="player-def" style="color: #8cf;">0</span> &nbsp;|&nbsp;
+            向き: <span id="player-dir" style="color: #ff0;">↓</span> &nbsp;|&nbsp;
+            入力: <span id="input-buffer-display" style="color: #f90;">-</span>
+            <button id="open-help-btn" type="button" class="help-toggle-btn">遊び方</button>
+        </div>
+
+        <!-- メイン画面＋右カラム -->
+        <div class="game-container">
+            <!-- 左側：メイン視点画面＋メッセージログ -->
+            <div class="left-column">
+                <div class="main-board-wrapper">
+                    <div id="board"></div>
+                </div>
+
+                <div id="message-log-container">
+                    <div class="log-title">メッセージログ</div>
+                    <div id="message-log">
+                        <div class="log-item">ダンジョンに入った！WADXキーで移動してみよう。</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 右側カラム -->
+            <div class="side-column">
+                <!-- 右上：ミニマップ -->
+                <div class="minimap-box">
+                    <div class="minimap-title">フロアマップ</div>
+                    <div id="minimap"></div>
+                </div>
+
+                <!-- 右下：装備＆ポーチ -->
+                <div class="panel-box">
+                    <div class="panel-title" style="color: #8cf;">現在の装備</div>
+                    <div class="equipment-info">
+                        武器: <span id="eq-weapon" style="color: #aaa;">なし</span>
+                        <button id="unequip-weapon-btn" type="button" style="display: none; margin-left: 6px; font-size: 11px; cursor: pointer; background-color: #333; color: #ccc; border: 1px solid #666;">外</button><br>
+                        防具: <span id="eq-shield" style="color: #aaa;">なし</span>
+                        <button id="unequip-shield-btn" type="button" style="display: none; margin-left: 6px; font-size: 11px; cursor: pointer; background-color: #333; color: #ccc; border: 1px solid #666;">外</button>
+                    </div>
+
+                    <div class="panel-title">ポーチ (<span id="inv-count">0</span> / <span id="inv-max">20</span>)</div>
+                    <div id="inventory-list"></div>
+
+                    <div id="selected-item-box" class="selected-item-box hidden">
+                        <div class="selected-item-title">選択中のアイテム</div>
+                        <div id="selected-item-name" class="selected-item-name"></div>
+                        <div id="selected-item-desc" class="selected-item-desc"></div>
+                        <div class="selected-item-actions">
+                            <button id="confirm-use-btn" type="button" class="confirm-btn">使う (Enter / K)</button>
+                            <button id="cancel-select-btn" type="button" class="cancel-btn">やめる (Esc)</button>
+                        </div>
+                    </div>
+
+                    <div id="gameover-box" class="gameover-box hidden">
+                        <div class="gameover-title">GAME OVER</div>
+                        <div id="gameover-summary" class="gameover-summary"></div>
+                        <button id="return-title-btn" type="button" class="return-title-btn">タイトルへ戻る (Enter / K)</button>
+                    </div>
+
+                    <div class="action-buttons" style="margin-top: 10px;">
+                        <button id="swing-attack-btn" type="button" class="action-btn">攻撃を振る (K)</button>
+                    </div>
+
+                    <div class="controls-help">
+                        ※移動: W(上) A(左) S/X(下) D(右) / 矢印キー<br>
+                        ※斜め: Q(左上) E(右上) Z(左下) C(右下)<br>
+                        ※向き変更: Shift + 方向キー / 攻撃: K<br>
+                        ※アイテム選択: 2桁(01〜20) or クリック → Enter/Kで実行<br>
+                        ※Space / .: 足踏み / Enter: 階段
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script type="module" src="main.js"></script>
+</body>
+</html>
