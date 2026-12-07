@@ -289,7 +289,9 @@ export function createMonsterForFloor(x, y) {
             ? { name: "オーク", hp: 15, atk: 7, exp: 9, char: "o", color: "#fa0" }
             : { name: "ゴブリン", hp: 8, atk: 5, exp: 6, char: "g", color: "#f00" };
     } else {
-        const dragonChance = Math.min(0.92, 0.45 + (currentFloor - 4) * 0.018);
+        const dragonChance = currentFloor < 4
+            ? 0
+            : Math.min(0.80, 0.10 + (currentFloor - 4) * 0.015);
         if (ROT.RNG.getUniform() < dragonChance) {
             base = { name: "ドラゴン", hp: 30, atk: 12, exp: 20, char: "D", color: "#d0f" };
         } else {
@@ -360,18 +362,76 @@ function canReachStairsWithoutBlocking(startX, startY, goalX, goalY, blockedX, b
     return path.length > 0;
 }
 
-function pickSafeShopPosition(candidateKeys, startX, startY, goalX, goalY, reservedKeys) {
-    const openCandidates = candidateKeys.filter(key => {
-        if (reservedKeys.has(key)) return false;
-        const [x, y] = key.split(",").map(Number);
-        if (Math.abs(x - startX) + Math.abs(y - startY) <= 2) return false;
-        if (Math.abs(x - goalX) + Math.abs(y - goalY) <= 2) return false;
-        return countOpenNeighbors4(x, y) >= 3;
-    });
+function isNearRoomEntrance(x, y, room) {
+    const left = room.left;
+    const right = room.right;
+    const top = room.top;
+    const bottom = room.bottom;
 
-    const pool = openCandidates.length > 0
-        ? openCandidates
-        : candidateKeys.filter(key => !reservedKeys.has(key));
+    const hasDoorTop = (() => {
+        for (let rx = left; rx <= right; rx++) {
+            if (mapData[`${rx},${top - 1}`] === ".") return true;
+        }
+        return false;
+    })();
+    const hasDoorBottom = (() => {
+        for (let rx = left; rx <= right; rx++) {
+            if (mapData[`${rx},${bottom + 1}`] === ".") return true;
+        }
+        return false;
+    })();
+    const hasDoorLeft = (() => {
+        for (let ry = top; ry <= bottom; ry++) {
+            if (mapData[`${left - 1},${ry}`] === ".") return true;
+        }
+        return false;
+    })();
+    const hasDoorRight = (() => {
+        for (let ry = top; ry <= bottom; ry++) {
+            if (mapData[`${right + 1},${ry}`] === ".") return true;
+        }
+        return false;
+    })();
+
+    if (hasDoorTop && y <= top + 2) return true;
+    if (hasDoorBottom && y >= bottom - 2) return true;
+    if (hasDoorLeft && x <= left + 2) return true;
+    if (hasDoorRight && x >= right - 2) return true;
+
+    return false;
+}
+
+function pickSafeShopPosition(rooms, startX, startY, goalX, goalY, reservedKeys) {
+    const preferredCandidates = [];
+    const fallbackCandidates = [];
+
+    for (const room of rooms) {
+        for (let y = room.top; y <= room.bottom; y++) {
+            for (let x = room.left; x <= room.right; x++) {
+                const key = `${x},${y}`;
+                if (mapData[key] !== "." || reservedKeys.has(key)) continue;
+                if (Math.abs(x - startX) + Math.abs(y - startY) <= 2) continue;
+                if (Math.abs(x - goalX) + Math.abs(y - goalY) <= 2) continue;
+                if (countOpenNeighbors4(x, y) < 3) continue;
+
+                const isInner =
+                    x > room.left &&
+                    x < room.right &&
+                    y > room.top &&
+                    y < room.bottom;
+
+                if (isInner && !isNearRoomEntrance(x, y, room)) {
+                    preferredCandidates.push(key);
+                } else if (!isNearRoomEntrance(x, y, room)) {
+                    fallbackCandidates.push(key);
+                }
+            }
+        }
+    }
+
+    const pool = preferredCandidates.length > 0
+        ? preferredCandidates
+        : fallbackCandidates;
 
     const shuffled = [...pool].sort(() => ROT.RNG.getUniform() - 0.5);
 
@@ -384,32 +444,179 @@ function pickSafeShopPosition(candidateKeys, startX, startY, goalX, goalY, reser
     return null;
 }
 
+function carveFloorCell(x, y, outSet) {
+    if (x <= 1 || x >= currentMapSize - 2 || y <= 1 || y >= currentMapSize - 2) return;
+    const key = `${x},${y}`;
+    mapData[key] = ".";
+    outSet.add(key);
+}
+
+function carveCorridorBetweenPoints(ax, ay, bx, by, floorSet) {
+    // 部屋同士をつなぐL字通路（余計な周回ループを避けるため単純な折れ線にする）
+    const horizontalFirst = ROT.RNG.getUniform() < 0.5;
+    let cx = ax;
+    let cy = ay;
+
+    carveFloorCell(cx, cy, floorSet);
+
+    if (horizontalFirst) {
+        while (cx !== bx) {
+            cx += cx < bx ? 1 : -1;
+            carveFloorCell(cx, cy, floorSet);
+        }
+        while (cy !== by) {
+            cy += cy < by ? 1 : -1;
+            carveFloorCell(cx, cy, floorSet);
+        }
+    } else {
+        while (cy !== by) {
+            cy += cy < by ? 1 : -1;
+            carveFloorCell(cx, cy, floorSet);
+        }
+        while (cx !== bx) {
+            cx += cx < bx ? 1 : -1;
+            carveFloorCell(cx, cy, floorSet);
+        }
+    }
+}
+
+function buildShirenStyleDungeon(size, floor) {
+    // 全体を壁(#)で初期化
+    for (let y = 0; y < size; y++) {
+        for (let x = 0; x < size; x++) {
+            mapData[`${x},${y}`] = "#";
+        }
+    }
+
+    // マップサイズに応じて区画数（グリッド）を決定
+    const cols = size >= 70 ? 4 : size >= 50 ? 3 : 3;
+    const rows = size >= 70 ? 4 : size >= 50 ? 3 : 3;
+
+    const usableW = size - 4;
+    const usableH = size - 4;
+    const zoneW = Math.floor(usableW / cols);
+    const zoneH = Math.floor(usableH / rows);
+
+    const zones = [];
+    const rooms = [];
+    const floorSet = new Set();
+
+    for (let gy = 0; gy < rows; gy++) {
+        for (let gx = 0; gx < cols; gx++) {
+            const zLeft = 2 + gx * zoneW;
+            const zRight = gx === cols - 1 ? size - 3 : zLeft + zoneW - 1;
+            const zTop = 2 + gy * zoneH;
+            const zBottom = gy === rows - 1 ? size - 3 : zTop + zoneH - 1;
+
+            const zWidth = zRight - zLeft + 1;
+            const zHeight = zBottom - zTop + 1;
+
+            // 各区画に1つ部屋を作る（壁の余白を残して部屋と通路のメリハリを出す）
+            const minRoomW = 4;
+            const minRoomH = 4;
+            const maxRoomW = Math.max(minRoomW, Math.min(zWidth - 3, 9));
+            const maxRoomH = Math.max(minRoomH, Math.min(zHeight - 3, 8));
+
+            const roomW = minRoomW + Math.floor(ROT.RNG.getUniform() * (maxRoomW - minRoomW + 1));
+            const roomH = minRoomH + Math.floor(ROT.RNG.getUniform() * (maxRoomH - minRoomH + 1));
+
+            const maxLeft = Math.max(zLeft + 1, zRight - roomW);
+            const maxTop = Math.max(zTop + 1, zBottom - roomH);
+
+            const left = zLeft + 1 + Math.floor(ROT.RNG.getUniform() * Math.max(1, maxLeft - (zLeft + 1) + 1));
+            const top = zTop + 1 + Math.floor(ROT.RNG.getUniform() * Math.max(1, maxTop - (zTop + 1) + 1));
+            const right = Math.min(size - 3, left + roomW - 1);
+            const bottom = Math.min(size - 3, top + roomH - 1);
+
+            const room = {
+                id: zones.length,
+                gx,
+                gy,
+                left,
+                right,
+                top,
+                bottom,
+                centerX: Math.floor((left + right) / 2),
+                centerY: Math.floor((top + bottom) / 2)
+            };
+
+            for (let ry = room.top; ry <= room.bottom; ry++) {
+                for (let rx = room.left; rx <= room.right; rx++) {
+                    carveFloorCell(rx, ry, floorSet);
+                }
+            }
+
+            zones.push(room);
+            rooms.push(room);
+        }
+    }
+
+    // Union-Find で全区画を連結（最小限の通路＋少数のループでシレンらしい構成に）
+    const parent = zones.map((_, idx) => idx);
+    const find = (a) => {
+        while (parent[a] !== a) {
+            parent[a] = parent[parent[a]];
+            a = parent[a];
+        }
+        return a;
+    };
+    const unite = (a, b) => {
+        const ra = find(a);
+        const rb = find(b);
+        if (ra === rb) return false;
+        parent[rb] = ra;
+        return true;
+    };
+
+    const neighborEdges = [];
+    for (let i = 0; i < zones.length; i++) {
+        for (let j = i + 1; j < zones.length; j++) {
+            const manhattan = Math.abs(zones[i].gx - zones[j].gx) + Math.abs(zones[i].gy - zones[j].gy);
+            if (manhattan === 1) {
+                neighborEdges.push([i, j]);
+            }
+        }
+    }
+
+    const shuffledEdges = [...neighborEdges].sort(() => ROT.RNG.getUniform() - 0.5);
+    const extraEdges = [];
+
+    for (const [a, b] of shuffledEdges) {
+        if (unite(a, b)) {
+            carveCorridorBetweenPoints(zones[a].centerX, zones[a].centerY, zones[b].centerX, zones[b].centerY, floorSet);
+        } else {
+            extraEdges.push([a, b]);
+        }
+    }
+
+    // ぐるぐる周回通路になりすぎないよう、追加接続は15%程度に抑える
+    const extraChance = floor <= 5 ? 0.12 : 0.18;
+    for (const [a, b] of extraEdges) {
+        if (ROT.RNG.getUniform() < extraChance) {
+            carveCorridorBetweenPoints(zones[a].centerX, zones[a].centerY, zones[b].centerX, zones[b].centerY, floorSet);
+        }
+    }
+
+    freeCells.push(...floorSet);
+    return rooms;
+}
+
 export function generateNewFloor() {
     resetDungeon();
     currentMapSize = getMapSizeForFloor(currentFloor);
 
-    let digger = new ROT.Map.Digger(currentMapSize, currentMapSize);
-    let rooms = [];
+    const rooms = buildShirenStyleDungeon(currentMapSize, currentFloor);
 
-    digger.create((x, y, value) => {
-        if (value) {
-            mapData[`${x},${y}`] = "#";
-        } else {
-            mapData[`${x},${y}`] = ".";
-            freeCells.push(`${x},${y}`);
-        }
-    });
-
-    rooms = digger.getRooms();
-
-    let roomCells = [];
+    const roomCells = [];
     rooms.forEach(room => {
-        room.create((x, y) => {
-            let key = `${x},${y}`;
-            if (mapData[key] === ".") {
-                roomCells.push(key);
+        for (let y = room.top; y <= room.bottom; y++) {
+            for (let x = room.left; x <= room.right; x++) {
+                const key = `${x},${y}`;
+                if (mapData[key] === ".") {
+                    roomCells.push(key);
+                }
             }
-        });
+        }
     });
 
     let targetCells = roomCells.length > 0 ? [...roomCells] : [...freeCells];
@@ -430,7 +637,7 @@ export function generateNewFloor() {
     const shouldSpawnShop = (currentFloor % 3 === 0) || (ROT.RNG.getUniform() < 0.25);
     if (shouldSpawnShop) {
         const shopPos = pickSafeShopPosition(
-            roomCells.length > 0 ? roomCells : freeCells,
+            rooms,
             player.x,
             player.y,
             stairsPos.x,
