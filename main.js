@@ -60,9 +60,6 @@ const gameoverSummaryEl = document.getElementById("gameover-summary");
 let goldDisplayEl = null;
 let shopTriggerBtnEl = null;
 let shopModalEl = null;
-let fuseBtnEl = null;
-let weaponFuseBtnEl = null;
-let shieldFuseBtnEl = null;
 
 function ensureGoldDisplay() {
     if (goldDisplayEl) return goldDisplayEl;
@@ -105,7 +102,7 @@ function ensureShopUI() {
         modal.style.left = "50%";
         modal.style.transform = "translate(-50%, -50%)";
         modal.style.zIndex = "100";
-        modal.style.width = "460px";
+        modal.style.width = "480px";
         modal.style.maxWidth = "92vw";
         modal.style.maxHeight = "82vh";
         modal.style.overflowY = "auto";
@@ -128,7 +125,7 @@ function ensureShopUI() {
                 <div id="shop-buy-list"></div>
             </div>
             <div style="margin-bottom:12px;">
-                <div style="font-size:13px;color:#8f8;margin-bottom:6px;">■ 装備を強化する（この階層の上限: <span id="shop-max-plus"></span>）</div>
+                <div style="font-size:13px;color:#8f8;margin-bottom:6px;">■ 装備を強化・合成する（強化上限: <span id="shop-max-plus"></span>）</div>
                 <div id="shop-enhance-list"></div>
             </div>
             <div>
@@ -188,7 +185,7 @@ function getItemSellPrice(item) {
     if (!item) return 0;
     if (item.type === "heal") return (item.healAmount ?? 15) >= 35 ? 25 : 12;
     if (item.type === "food") return (item.restoreAmount ?? 40) >= 75 ? 28 : 15;
-    if (item.type === "scroll_fire") return (item.fireDamage ?? 12) >= 20 ? 35 : 20;
+    if (item.type === "scroll_fire") return (item.fireDamage ?? 20) >= 40 ? 45 : 25;
     if (item.type === "staff_lightning" || item.type === "staff_knockback") {
         return 25 + (item.charges ?? 1) * 10;
     }
@@ -205,7 +202,35 @@ function getItemSellPrice(item) {
 function getEnhanceCost(equip, floor) {
     syncEquipmentName(equip);
     const nextPlus = (equip.plus ?? 0) + 1;
-    return Math.max(20, (30 + nextPlus * 20) * (1 + Math.max(0, floor - 1) * 0.08) | 0);
+    return Math.max(25, Math.floor((35 + nextPlus * 22) * (1 + Math.max(0, floor - 1) * 0.08)));
+}
+
+function findShopFusionMaterialForSlot(slot) {
+    const equip = slot === "weapon" ? player.weapon : player.shield;
+    if (!equip || (equip.type !== "weapon" && equip.type !== "shield")) {
+        return null;
+    }
+
+    const invIdx = inventory.findIndex(it => it && it.type === equip.type);
+    if (invIdx !== -1) {
+        return { source: "inventory", index: invIdx, item: inventory[invIdx] };
+    }
+
+    const groundIdx = items.findIndex(
+        it => it && it.x === player.x && it.y === player.y && it.type === equip.type
+    );
+    if (groundIdx !== -1) {
+        return { source: "ground", index: groundIdx, item: items[groundIdx] };
+    }
+
+    return null;
+}
+
+function getMaterialFuseCost(equip, matItem, floor) {
+    syncEquipmentName(equip);
+    syncEquipmentName(matItem);
+    const matPlus = matItem.plus ?? 0;
+    return Math.max(30, Math.floor((40 + matPlus * 15) * (1 + Math.max(0, floor - 1) * 0.08)));
 }
 
 function buyShopEntry(entryIndex) {
@@ -252,7 +277,7 @@ function sellInventoryItem(invIndex) {
     renderShopModal();
 }
 
-function enhanceEquippedInShop(slot) {
+function enhanceEquippedWithGoldInShop(slot) {
     const equip = slot === "weapon" ? player.weapon : player.shield;
     if (!equip) {
         logMessage("強化できる装備がない。");
@@ -262,7 +287,7 @@ function enhanceEquippedInShop(slot) {
     const maxPlus = getMaxPlusForFloor(currentFloor);
     const curPlus = equip.plus ?? 0;
     if (curPlus >= maxPlus) {
-        logMessage(`${equip.name}はすでにこの階層の強化上限（+${maxPlus}）に達している。`);
+        logMessage(`${equip.name}はすでに強化上限に達している。`);
         return;
     }
 
@@ -282,6 +307,58 @@ function enhanceEquippedInShop(slot) {
     advanceTurn();
 }
 
+function fuseEquippedWithMaterialInShop(slot) {
+    const equip = slot === "weapon" ? player.weapon : player.shield;
+    if (!equip) {
+        logMessage("合成できる装備がない。");
+        return;
+    }
+    const mat = findShopFusionMaterialForSlot(slot);
+    if (!mat) {
+        logMessage("素材にできる同じ種類の装備（ポーチまたは足元）がない。");
+        return;
+    }
+
+    syncEquipmentName(equip);
+    syncEquipmentName(mat.item);
+
+    const cost = getMaterialFuseCost(equip, mat.item, currentFloor);
+    if (player.gold < cost) {
+        logMessage("素材合成するためのゴールドが足りない！");
+        return;
+    }
+
+    const oldPlus = equip.plus ?? 0;
+    const matPlus = mat.item.plus ?? 0;
+    const gainedPlus = 1 + matPlus;
+
+    let inheritedAffixName = null;
+    if (!equip.affix && mat.item.affix) {
+        equip.affix = { ...mat.item.affix };
+        equip.color = "#ffd700";
+        inheritedAffixName = equip.affix.name;
+    }
+
+    equip.plus = oldPlus + gainedPlus;
+    syncEquipmentName(equip);
+
+    player.gold -= cost;
+    if (mat.source === "inventory") {
+        inventory.splice(mat.index, 1);
+    } else {
+        items.splice(mat.index, 1);
+    }
+
+    logMessage(`行商人に ${mat.item.name} を素材として渡して合成！（+${gainedPlus} → ${equip.name} / ${cost}G 消費・1ターン経過）`);
+    if (inheritedAffixName) {
+        logMessage(`→ 素材から異名「${inheritedAffixName}」を引き継いだ！`);
+    }
+
+    updateUI();
+    renderShopModal();
+    advanceTurn();
+}
+
 function renderShopModal() {
     ensureShopUI();
     if (!shopModalEl || !shopKeeper) return;
@@ -291,7 +368,7 @@ function renderShopModal() {
 
     const maxPlusEl = document.getElementById("shop-max-plus");
     const maxPlus = getMaxPlusForFloor(currentFloor);
-    if (maxPlusEl) maxPlusEl.innerText = `+${maxPlus}`;
+    if (maxPlusEl) maxPlusEl.innerText = Number.isFinite(maxPlus) ? `+${maxPlus}` : "∞（上限なし）";
 
     const buyListEl = document.getElementById("shop-buy-list");
     if (buyListEl) {
@@ -344,8 +421,9 @@ function renderShopModal() {
             row.style.display = "flex";
             row.style.justifyContent = "space-between";
             row.style.alignItems = "center";
-            row.style.padding = "4px 6px";
-            row.style.marginBottom = "4px";
+            row.style.gap = "6px";
+            row.style.padding = "5px 6px";
+            row.style.marginBottom = "5px";
             row.style.backgroundColor = "#1a2033";
             row.style.borderRadius = "4px";
             row.style.fontSize = "12px";
@@ -354,25 +432,45 @@ function renderShopModal() {
                 row.innerHTML = `<span style="color:#777;">${label}: なし</span>`;
             } else {
                 syncEquipmentName(eq);
-                const curPlus = eq.plus ?? 0;
-                const isMax = curPlus >= maxPlus;
                 const cost = getEnhanceCost(eq, currentFloor);
+                const mat = findShopFusionMaterialForSlot(key);
 
                 const span = document.createElement("span");
                 span.style.color = eq.affix ? "#ffd700" : "#8cf";
-                span.innerText = isMax
-                    ? `${label}: ${eq.name}（上限+${maxPlus}）`
-                    : `${label}: ${eq.name} → +${curPlus + 1}（${cost}G）`;
+                span.innerText = `${label}: ${eq.name}`;
 
-                const btn = document.createElement("button");
-                btn.type = "button";
-                btn.innerText = isMax ? "上限" : "強化";
-                btn.disabled = isMax || player.gold < cost;
-                btn.style.cursor = btn.disabled ? "not-allowed" : "pointer";
-                btn.onclick = () => enhanceEquippedInShop(key);
+                const btnGroup = document.createElement("div");
+                btnGroup.style.display = "flex";
+                btnGroup.style.gap = "4px";
+
+                const goldBtn = document.createElement("button");
+                goldBtn.type = "button";
+                goldBtn.innerText = `+1 (${cost}G)`;
+                goldBtn.disabled = player.gold < cost;
+                goldBtn.style.cursor = goldBtn.disabled ? "not-allowed" : "pointer";
+                goldBtn.onclick = () => enhanceEquippedWithGoldInShop(key);
+
+                const fuseBtn = document.createElement("button");
+                fuseBtn.type = "button";
+                if (mat) {
+                    syncEquipmentName(mat.item);
+                    const fuseCost = getMaterialFuseCost(eq, mat.item, currentFloor);
+                    const gained = 1 + (mat.item.plus ?? 0);
+                    fuseBtn.innerText = `素材合成+${gained} (${fuseCost}G)`;
+                    fuseBtn.disabled = player.gold < fuseCost;
+                    fuseBtn.title = `素材: ${mat.item.name}`;
+                } else {
+                    fuseBtn.innerText = "素材なし";
+                    fuseBtn.disabled = true;
+                }
+                fuseBtn.style.cursor = fuseBtn.disabled ? "not-allowed" : "pointer";
+                fuseBtn.onclick = () => fuseEquippedWithMaterialInShop(key);
+
+                btnGroup.appendChild(goldBtn);
+                btnGroup.appendChild(fuseBtn);
 
                 row.appendChild(span);
-                row.appendChild(btn);
+                row.appendChild(btnGroup);
             }
             enhListEl.appendChild(row);
         });
@@ -413,76 +511,6 @@ function renderShopModal() {
                 sellListEl.appendChild(row);
             });
         }
-    }
-}
-
-function ensureFuseButton() {
-    if (fuseBtnEl) return fuseBtnEl;
-    const selBoxEl = document.getElementById("selected-item-box");
-    const confirmBtn = document.getElementById("confirm-use-btn");
-    if (!selBoxEl || !confirmBtn || !confirmBtn.parentNode) return null;
-
-    const btn = document.createElement("button");
-    btn.id = "fuse-item-btn";
-    btn.type = "button";
-    btn.innerText = "素材で合成";
-    btn.style.marginLeft = "6px";
-    btn.style.cursor = "pointer";
-    btn.style.backgroundColor = "#3a2b00";
-    btn.style.color = "#ffd700";
-    btn.style.border = "1px solid #b8860b";
-    btn.onclick = () => {
-        fuseSelectedEquipment();
-    };
-
-    confirmBtn.parentNode.insertBefore(btn, confirmBtn.nextSibling);
-    fuseBtnEl = btn;
-    return fuseBtnEl;
-}
-
-function ensureEquipFuseButtons() {
-    const wEl = document.getElementById("eq-weapon");
-    const wBtn = document.getElementById("unequip-weapon-btn");
-    if (wEl && wEl.parentNode && !weaponFuseBtnEl) {
-        const btn = document.createElement("button");
-        btn.id = "fuse-weapon-btn";
-        btn.type = "button";
-        btn.innerText = "合成 [F]";
-        btn.style.marginLeft = "6px";
-        btn.style.fontSize = "11px";
-        btn.style.cursor = "pointer";
-        btn.style.backgroundColor = "#3a2b00";
-        btn.style.color = "#ffd700";
-        btn.style.border = "1px solid #b8860b";
-        btn.onclick = (e) => {
-            e.stopPropagation();
-            fuseEquippedSlot("weapon");
-        };
-        const anchor = wBtn || wEl;
-        anchor.parentNode.insertBefore(btn, anchor.nextSibling);
-        weaponFuseBtnEl = btn;
-    }
-
-    const sEl = document.getElementById("eq-shield");
-    const sBtn = document.getElementById("unequip-shield-btn");
-    if (sEl && sEl.parentNode && !shieldFuseBtnEl) {
-        const btn = document.createElement("button");
-        btn.id = "fuse-shield-btn";
-        btn.type = "button";
-        btn.innerText = "合成 [G]";
-        btn.style.marginLeft = "6px";
-        btn.style.fontSize = "11px";
-        btn.style.cursor = "pointer";
-        btn.style.backgroundColor = "#3a2b00";
-        btn.style.color = "#ffd700";
-        btn.style.border = "1px solid #b8860b";
-        btn.onclick = (e) => {
-            e.stopPropagation();
-            fuseEquippedSlot("shield");
-        };
-        const anchor = sBtn || sEl;
-        anchor.parentNode.insertBefore(btn, anchor.nextSibling);
-        shieldFuseBtnEl = btn;
     }
 }
 
@@ -667,132 +695,26 @@ function getItemDescription(item) {
     if (item.type === "weapon" || item.type === "shield") {
         syncEquipmentName(item);
         const statLabel = item.type === "weapon" ? "攻撃力" : "防御力";
-        const maxPlus = getMaxPlusForFloor(currentFloor);
         const affixText = item.affix ? `【異名: ${item.affix.name}】${item.affix.desc}。` : "";
-        return `${statLabel} +${item.power}（現在+${item.plus} / この階層の上限+${maxPlus}）。${affixText}`;
+        return `${statLabel} +${item.power}（現在+${item.plus} / 強化上限なし・行商人で強化可）。${affixText}`;
     }
     if (item.type === "scroll_fire") {
-        const dmg = item.fireDamage ?? 12;
+        const dmg = item.fireDamage ?? 18;
         const rad = item.fireRadius ?? 3;
         return `周囲（半径${rad}マス）の敵に ${dmg} ダメージを与えます。`;
     }
     if (item.type === "staff_lightning") {
-        const dmg = item.damage ?? 20;
+        const dmg = item.damage ?? 26;
         const rng = item.range ?? 6;
         return `向いている方向へ最大${rng}マス稲妻を飛ばし、最初に当たった敵に ${dmg} ダメージを与えます。`;
     }
     if (item.type === "staff_knockback") {
         const rng = item.range ?? 5;
         const push = item.pushDistance ?? 3;
-        const bump = item.bumpDamage ?? 6;
+        const bump = item.bumpDamage ?? 10;
         return `向いている方向へ最大${rng}マス突風を飛ばし、当たった敵を最大${push}マス吹き飛ばします（障害物衝突で ${bump} ダメージ）。`;
     }
     return "アイテムを使用します。";
-}
-
-function getActiveFusionTarget() {
-    if (selectedEquippedSlot === "weapon") {
-        return { source: "equipped", slot: "weapon", item: player.weapon };
-    }
-    if (selectedEquippedSlot === "shield") {
-        return { source: "equipped", slot: "shield", item: player.shield };
-    }
-    if (selectedItemIndex !== null && inventory[selectedItemIndex]) {
-        return { source: "inventory", index: selectedItemIndex, item: inventory[selectedItemIndex] };
-    }
-    return null;
-}
-
-function findFusionMaterial() {
-    const target = getActiveFusionTarget();
-    const baseItem = target?.item;
-    if (!baseItem || (baseItem.type !== "weapon" && baseItem.type !== "shield")) {
-        return null;
-    }
-
-    for (let i = 0; i < inventory.length; i++) {
-        if (target.source === "inventory" && i === target.index) continue;
-        const cand = inventory[i];
-        if (cand && cand.type === baseItem.type) {
-            return { source: "inventory", index: i, item: cand };
-        }
-    }
-
-    const groundIdx = items.findIndex(
-        it => it && it.x === player.x && it.y === player.y && it.type === baseItem.type
-    );
-    if (groundIdx !== -1) {
-        return { source: "ground", index: groundIdx, item: items[groundIdx] };
-    }
-
-    return null;
-}
-
-function fuseSelectedEquipment() {
-    if (isAnimating || isGameOver || isShopOpen || player.hp <= 0) return;
-    const target = getActiveFusionTarget();
-    const baseItem = target?.item;
-    if (!baseItem || (baseItem.type !== "weapon" && baseItem.type !== "shield")) {
-        logMessage("合成できる装備ではありません。");
-        return;
-    }
-
-    const mat = findFusionMaterial();
-    if (!mat) {
-        logMessage("素材にできる同じ種類の装備（ポーチまたは足元）がありません。");
-        return;
-    }
-
-    syncEquipmentName(baseItem);
-    syncEquipmentName(mat.item);
-
-    const maxPlus = getMaxPlusForFloor(currentFloor);
-    const oldPlus = baseItem.plus ?? 0;
-    const matPlus = mat.item.plus ?? 0;
-    const inheritedPlus = 1 + matPlus;
-    const nextPlus = Math.min(maxPlus, oldPlus + inheritedPlus);
-    const actualGainedPlus = nextPlus - oldPlus;
-
-    let inheritedAffixName = null;
-    if (!baseItem.affix && mat.item.affix) {
-        baseItem.affix = { ...mat.item.affix };
-        baseItem.color = "#ffd700";
-        inheritedAffixName = baseItem.affix.name;
-    }
-
-    baseItem.plus = nextPlus;
-    syncEquipmentName(baseItem);
-
-    if (mat.source === "inventory") {
-        inventory.splice(mat.index, 1);
-    } else {
-        items.splice(mat.index, 1);
-    }
-
-    logMessage(`${mat.item.name}を素材に${baseItem.baseName}を合成！（強化値 +${actualGainedPlus} → ${baseItem.name}）`);
-    if (inheritedAffixName) {
-        logMessage(`→ 素材から異名「${inheritedAffixName}」を引き継いだ！`);
-    } else if (oldPlus + inheritedPlus > maxPlus) {
-        logMessage(`→ この階層の強化上限（+${maxPlus}）に達した。`);
-    }
-
-    selectedEquippedSlot = null;
-    selectedItemIndex = null;
-
-    updateUI();
-    advanceTurn();
-}
-
-function fuseEquippedSlot(slot) {
-    if (isAnimating || isGameOver || isShopOpen || player.hp <= 0) return;
-    const eq = slot === "weapon" ? player.weapon : player.shield;
-    if (!eq) {
-        logMessage(slot === "weapon" ? "武器を装備していない。" : "盾を装備していない。");
-        return;
-    }
-    selectedItemIndex = null;
-    selectedEquippedSlot = slot;
-    fuseSelectedEquipment();
 }
 
 function awardMonsterGold(monster) {
@@ -916,7 +838,7 @@ function renderAll() {
             }
 
             if (stairsPos && mx === stairsPos.x && my === stairsPos.y) {
-                mainDisplay.draw(vx, vy, ">", "#0ff", "#000");
+                mainDisplay.draw(vx, vy, ">", "#4fe0b5", "#000");
             }
 
             let item = items.find(i => i.x === mx && i.y === my);
@@ -925,7 +847,7 @@ function renderAll() {
             }
 
             if (shopKeeper && mx === shopKeeper.x && my === shopKeeper.y) {
-                mainDisplay.draw(vx, vy, shopKeeper.char, shopKeeper.color, "#221a00");
+                mainDisplay.draw(vx, vy, shopKeeper.char, "#f5b942", "#1a1406");
             }
 
             let monster = monsters.find(m => m.x === mx && m.y === my);
@@ -957,16 +879,16 @@ function renderAll() {
             }
 
             if (stairsPos && x === stairsPos.x && y === stairsPos.y) {
-                miniDisplay.draw(x, y, ">", "#0ff", "#112244");
+                miniDisplay.draw(x, y, ">", "#4fe0b5", "#112244");
             }
 
             if (shopKeeper && x === shopKeeper.x && y === shopKeeper.y) {
-                miniDisplay.draw(x, y, "S", "#ffd700", "#112244");
+                miniDisplay.draw(x, y, "S", "#f5b942", "#112244");
             }
 
             let item = items.find(i => i.x === x && i.y === y);
             if (item) {
-                miniDisplay.draw(x, y, "・", item.type === "gold" ? "#ffd700" : "#0f0", "#112244");
+                miniDisplay.draw(x, y, "・", item.type === "gold" ? "#f5b942" : "#0f0", "#112244");
             }
 
             let monster = monsters.find(m => m.x === x && m.y === y);
@@ -1050,7 +972,6 @@ function consumeStaffCharge(item, index) {
 function updateUI() {
     ensureGoldDisplay();
     ensureShopUI();
-    ensureEquipFuseButtons();
 
     document.getElementById("floor").innerText = currentFloor;
     document.getElementById("player-lv").innerText = player.lv;
@@ -1120,24 +1041,6 @@ function updateUI() {
         if (wBtn) wBtn.style.display = "none";
     }
 
-    if (weaponFuseBtnEl) {
-        if (player.weapon) {
-            weaponFuseBtnEl.style.display = "inline-block";
-            const prevSlot = selectedEquippedSlot;
-            const prevIdx = selectedItemIndex;
-            selectedItemIndex = null;
-            selectedEquippedSlot = "weapon";
-            const canFuseW = Boolean(findFusionMaterial());
-            selectedEquippedSlot = prevSlot;
-            selectedItemIndex = prevIdx;
-
-            weaponFuseBtnEl.disabled = !canFuseW;
-            weaponFuseBtnEl.style.opacity = canFuseW ? "1" : "0.45";
-        } else {
-            weaponFuseBtnEl.style.display = "none";
-        }
-    }
-
     let sEl = document.getElementById("eq-shield");
     let sBtn = document.getElementById("unequip-shield-btn");
     if (player.shield) {
@@ -1156,24 +1059,6 @@ function updateUI() {
         sEl.style.textDecoration = "none";
         sEl.onclick = null;
         if (sBtn) sBtn.style.display = "none";
-    }
-
-    if (shieldFuseBtnEl) {
-        if (player.shield) {
-            shieldFuseBtnEl.style.display = "inline-block";
-            const prevSlot = selectedEquippedSlot;
-            const prevIdx = selectedItemIndex;
-            selectedItemIndex = null;
-            selectedEquippedSlot = "shield";
-            const canFuseS = Boolean(findFusionMaterial());
-            selectedEquippedSlot = prevSlot;
-            selectedItemIndex = prevIdx;
-
-            shieldFuseBtnEl.disabled = !canFuseS;
-            shieldFuseBtnEl.style.opacity = canFuseS ? "1" : "0.45";
-        } else {
-            shieldFuseBtnEl.style.display = "none";
-        }
     }
 
     document.getElementById("inv-count").innerText = inventory.length;
@@ -1234,33 +1119,29 @@ function updateUI() {
     const selBoxEl = document.getElementById("selected-item-box");
     const selNameEl = document.getElementById("selected-item-name");
     const selDescEl = document.getElementById("selected-item-desc");
-    const fuseBtn = ensureFuseButton();
-    const activeTarget = getActiveFusionTarget();
 
     if (selBoxEl && selNameEl && selDescEl) {
-        if (!isGameOver && !isShopOpen && activeTarget && activeTarget.item) {
-            const target = activeTarget.item;
+        let target = null;
+        let eqTag = "";
+        if (!isGameOver && !isShopOpen && selectedEquippedSlot) {
+            target = selectedEquippedSlot === "weapon" ? player.weapon : player.shield;
+            eqTag = " [装備中]";
+        } else if (!isGameOver && !isShopOpen && selectedItemIndex !== null && inventory[selectedItemIndex]) {
+            target = inventory[selectedItemIndex];
+        }
+
+        if (target) {
             if (target.type === "weapon" || target.type === "shield") {
                 syncEquipmentName(target);
             }
             const chargeText = typeof target.charges === "number" ? ` [残り${target.charges}回]` : "";
-            const eqTag = activeTarget.source === "equipped" ? " [装備中]" : "";
             selNameEl.innerText = `${target.name}${eqTag}${chargeText}`;
             selDescEl.innerText = getItemDescription(target);
-
-            if (fuseBtn) {
-                const canFuse = Boolean(findFusionMaterial());
-                fuseBtn.style.display = (target.type === "weapon" || target.type === "shield") ? "inline-block" : "none";
-                fuseBtn.disabled = !canFuse;
-                fuseBtn.style.opacity = canFuse ? "1" : "0.45";
-            }
-
             selBoxEl.classList.remove("hidden");
         } else {
             selBoxEl.classList.add("hidden");
             selNameEl.innerText = "";
             selDescEl.innerText = "";
-            if (fuseBtn) fuseBtn.style.display = "none";
         }
     }
 }
@@ -1381,7 +1262,7 @@ function executeItem(index) {
         updateUI();
         advanceTurn();
     } else if (item.type === "scroll_fire") {
-        let fireDamage = item.fireDamage ?? 12;
+        let fireDamage = item.fireDamage ?? 18;
         let fireRadius = item.fireRadius ?? 3;
         let hitCount = 0;
 
@@ -1419,7 +1300,7 @@ function executeItem(index) {
         advanceTurn();
     } else if (item.type === "staff_lightning") {
         const range = item.range ?? 6;
-        const damage = item.damage ?? 20;
+        const damage = item.damage ?? 26;
         const beamCells = [];
         let cx = player.x;
         let cy = player.y;
@@ -1464,7 +1345,7 @@ function executeItem(index) {
     } else if (item.type === "staff_knockback") {
         const range = item.range ?? 5;
         const pushDistance = item.pushDistance ?? 3;
-        const bumpDamage = item.bumpDamage ?? 6;
+        const bumpDamage = item.bumpDamage ?? 10;
         const beamCells = [];
         let cx = player.x;
         let cy = player.y;
@@ -1681,18 +1562,6 @@ window.addEventListener("keydown", function(e) {
             inputBuffer = "";
             updateUI();
         }
-    }
-
-    if (key === "f") {
-        e.preventDefault();
-        fuseEquippedSlot("weapon");
-        return;
-    }
-
-    if (key === "g") {
-        e.preventDefault();
-        fuseEquippedSlot("shield");
-        return;
     }
 
     if (selectedItemIndex !== null || selectedEquippedSlot !== null) {

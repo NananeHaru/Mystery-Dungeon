@@ -69,7 +69,7 @@ body {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 18px;
-    margin-bottom: 24px;
+    margin-bottom: 20px;
 }
 
 .guide-section {
@@ -92,6 +92,102 @@ body {
     padding-left: 18px;
     font-size: 13px;
     line-height: 1.7;
+    color: #ddd;
+}
+
+.patch-notes-box {
+    background-color: #111;
+    border: 1px solid #444;
+    border-radius: 4px;
+    padding: 12px 16px;
+    margin-bottom: 22px;
+}
+
+.patch-notes-box h2 {
+    margin: 0 0 10px;
+    font-size: 15px;
+    color: #ffd700;
+    border-bottom: 1px solid #333;
+    padding-bottom: 6px;
+}
+
+.patch-notes-accordion {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.patch-entry {
+    background-color: #161820;
+    border: 1px solid #333a4d;
+    border-radius: 4px;
+    overflow: hidden;
+}
+
+.patch-summary {
+    cursor: pointer;
+    list-style: none;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    font-size: 13px;
+    user-select: none;
+}
+
+.patch-summary::-webkit-details-marker {
+    display: none;
+}
+
+.patch-summary::before {
+    content: "▶";
+    font-size: 10px;
+    color: #8cf;
+    transition: transform 0.15s ease;
+}
+
+.patch-entry[open] .patch-summary::before {
+    transform: rotate(90deg);
+}
+
+.patch-summary:hover {
+    background-color: #1e2230;
+}
+
+.patch-badge-new {
+    background-color: #ff9800;
+    color: #111;
+    font-size: 10.5px;
+    font-weight: bold;
+    padding: 1px 6px;
+    border-radius: 3px;
+    letter-spacing: 0.04em;
+}
+
+.patch-date {
+    color: #9aa5b4;
+    font-size: 12px;
+}
+
+.patch-version {
+    color: #4fe0b5;
+    font-weight: bold;
+    font-size: 12.5px;
+}
+
+.patch-title {
+    color: #eee;
+    font-weight: bold;
+}
+
+.patch-notes-list {
+    margin: 0;
+    padding: 8px 16px 12px 30px;
+    border-top: 1px solid #282e3d;
+    background-color: #12141b;
+    font-size: 12.5px;
+    line-height: 1.65;
     color: #ddd;
 }
 

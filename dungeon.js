@@ -135,6 +135,63 @@ export function createShieldForFloor(x, y, floor, plus = 0, affixBonusChance = 0
     return shield;
 }
 
+function createFireScrollForFloor(x, y, floor) {
+    const floorOffset = Math.max(0, floor - 1);
+    if (floor >= 12 && ROT.RNG.getUniform() < 0.45) {
+        return {
+            x,
+            y,
+            name: "爆炎の巻物",
+            type: "scroll_fire",
+            fireDamage: 45 + Math.floor(floorOffset * 6),
+            fireRadius: 4,
+            char: "?",
+            color: "#f55"
+        };
+    }
+    return {
+        x,
+        y,
+        name: "火炎の巻物",
+        type: "scroll_fire",
+        fireDamage: 18 + Math.floor(floorOffset * 3.5),
+        fireRadius: 3,
+        char: "?",
+        color: "#f90"
+    };
+}
+
+function createLightningStaffForFloor(x, y, floor) {
+    const floorOffset = Math.max(0, floor - 1);
+    return {
+        x,
+        y,
+        name: "雷撃の杖",
+        type: "staff_lightning",
+        charges: 3,
+        range: 6,
+        damage: 26 + Math.floor(floorOffset * 2.5),
+        char: "/",
+        color: "#8ff"
+    };
+}
+
+function createKnockbackStaffForFloor(x, y, floor) {
+    const floorOffset = Math.max(0, floor - 1);
+    return {
+        x,
+        y,
+        name: "吹き飛ばしの杖",
+        type: "staff_knockback",
+        charges: 3,
+        range: 5,
+        pushDistance: 3,
+        bumpDamage: 10 + Math.floor(floorOffset * 1.5),
+        char: "/",
+        color: "#fa0"
+    };
+}
+
 export function createRandomItem(x, y) {
     const r = ROT.RNG.getUniform();
     const floorOffset = Math.max(0, currentFloor - 1);
@@ -177,60 +234,18 @@ export function createRandomItem(x, y) {
     } else {
         const sub = ROT.RNG.getUniform();
         if (sub < 0.25) {
-            return {
-                x,
-                y,
-                name: "雷撃の杖",
-                type: "staff_lightning",
-                charges: 3,
-                range: 6,
-                damage: 20 + Math.floor(floorOffset * 0.4),
-                char: "/",
-                color: "#8ff"
-            };
+            return createLightningStaffForFloor(x, y, currentFloor);
         }
         if (sub < 0.50) {
-            return {
-                x,
-                y,
-                name: "吹き飛ばしの杖",
-                type: "staff_knockback",
-                charges: 3,
-                range: 5,
-                pushDistance: 3,
-                bumpDamage: 6 + Math.floor(floorOffset * 0.2),
-                char: "/",
-                color: "#fa0"
-            };
+            return createKnockbackStaffForFloor(x, y, currentFloor);
         }
-        if (currentFloor >= 12 && ROT.RNG.getUniform() < 0.45) {
-            return {
-                x,
-                y,
-                name: "爆炎の巻物",
-                type: "scroll_fire",
-                fireDamage: 24 + Math.floor(floorOffset * 0.4),
-                fireRadius: 4,
-                char: "?",
-                color: "#f55"
-            };
-        }
-        return {
-            x,
-            y,
-            name: "火炎の巻物",
-            type: "scroll_fire",
-            fireDamage: 12,
-            fireRadius: 3,
-            char: "?",
-            color: "#f90"
-        };
+        return createFireScrollForFloor(x, y, currentFloor);
     }
 }
 
 export function createShopStock(floor) {
-    const floorScale = 1 + Math.max(0, floor - 1) * 0.12;
-    const priceOf = (base) => Math.max(10, Math.round(base * floorScale));
+    const floorScale = 1 + Math.max(0, floor - 1) * 0.16;
+    const priceOf = (base) => Math.max(20, Math.round(base * floorScale * 1.45));
 
     const healItem = floor >= 15
         ? { name: "特効薬草", type: "heal", healAmount: 35, char: "!", color: "#5f5" }
@@ -242,27 +257,15 @@ export function createShopStock(floor) {
 
     const weaponItem = createWeaponForFloor(0, 0, floor, 0, 0.04);
     const shieldItem = createShieldForFloor(0, 0, floor, 0, 0.04);
-
-    const scrollItem = floor >= 12
-        ? { name: "爆炎の巻物", type: "scroll_fire", fireDamage: 24 + Math.floor((floor - 1) * 0.4), fireRadius: 4, char: "?", color: "#f55" }
-        : { name: "火炎の巻物", type: "scroll_fire", fireDamage: 12, fireRadius: 3, char: "?", color: "#f90" };
-
-    const staffItem = {
-        name: "雷撃の杖",
-        type: "staff_lightning",
-        charges: 3,
-        range: 6,
-        damage: 20 + Math.floor((floor - 1) * 0.4),
-        char: "/",
-        color: "#8ff"
-    };
+    const scrollItem = createFireScrollForFloor(0, 0, floor);
+    const staffItem = createLightningStaffForFloor(0, 0, floor);
 
     return [
         { item: healItem, price: priceOf(healItem.type === "heal" && healItem.healAmount >= 35 ? 60 : 30) },
         { item: foodItem, price: priceOf(foodItem.restoreAmount >= 75 ? 65 : 35) },
         { item: weaponItem, price: priceOf(75 + weaponItem.basePower * 10 + (weaponItem.affix ? 45 : 0)) },
         { item: shieldItem, price: priceOf(70 + shieldItem.basePower * 12 + (shieldItem.affix ? 45 : 0)) },
-        { item: scrollItem, price: priceOf(80) },
+        { item: scrollItem, price: priceOf(scrollItem.name === "爆炎の巻物" ? 110 : 80) },
         { item: staffItem, price: priceOf(95) }
     ];
 }
@@ -277,7 +280,7 @@ export function rollMonsterGold(monster, floor) {
 
 export function createMonsterForFloor(x, y) {
     const floorOffset = Math.max(0, currentFloor - 1);
-    const scale = 1 + floorOffset * 0.25;
+    const scale = 1 + floorOffset * 0.16;
 
     let base;
     if (currentFloor === 1) {
@@ -299,8 +302,8 @@ export function createMonsterForFloor(x, y) {
         }
     }
 
-    const hp = Math.max(1, Math.round(base.hp * scale + floorOffset * 1.4));
-    const atk = Math.max(1, Math.round(base.atk * scale + floorOffset * 0.6));
+    const hp = Math.max(1, Math.round(base.hp * scale + floorOffset * 1.1));
+    const atk = Math.max(1, Math.round(base.atk * scale + floorOffset * 0.5));
 
     const expScale = 1 + floorOffset * 0.2 + Math.pow(floorOffset / 25, 1.15) * 0.6;
     const exp = Math.max(1, Math.round(base.exp * expScale));
@@ -452,7 +455,6 @@ function carveFloorCell(x, y, outSet) {
 }
 
 function carveCorridorBetweenPoints(ax, ay, bx, by, floorSet) {
-    // 部屋同士をつなぐL字通路（余計な周回ループを避けるため単純な折れ線にする）
     const horizontalFirst = ROT.RNG.getUniform() < 0.5;
     let cx = ax;
     let cy = ay;
@@ -481,14 +483,12 @@ function carveCorridorBetweenPoints(ax, ay, bx, by, floorSet) {
 }
 
 function buildShirenStyleDungeon(size, floor) {
-    // 全体を壁(#)で初期化
     for (let y = 0; y < size; y++) {
         for (let x = 0; x < size; x++) {
             mapData[`${x},${y}`] = "#";
         }
     }
 
-    // マップサイズに応じて区画数（グリッド）を決定
     const cols = size >= 70 ? 4 : size >= 50 ? 3 : 3;
     const rows = size >= 70 ? 4 : size >= 50 ? 3 : 3;
 
@@ -511,7 +511,6 @@ function buildShirenStyleDungeon(size, floor) {
             const zWidth = zRight - zLeft + 1;
             const zHeight = zBottom - zTop + 1;
 
-            // 各区画に1つ部屋を作る（壁の余白を残して部屋と通路のメリハリを出す）
             const minRoomW = 4;
             const minRoomH = 4;
             const maxRoomW = Math.max(minRoomW, Math.min(zWidth - 3, 9));
@@ -551,7 +550,6 @@ function buildShirenStyleDungeon(size, floor) {
         }
     }
 
-    // Union-Find で全区画を連結（最小限の通路＋少数のループでシレンらしい構成に）
     const parent = zones.map((_, idx) => idx);
     const find = (a) => {
         while (parent[a] !== a) {
@@ -589,7 +587,6 @@ function buildShirenStyleDungeon(size, floor) {
         }
     }
 
-    // ぐるぐる周回通路になりすぎないよう、追加接続は15%程度に抑える
     const extraChance = floor <= 5 ? 0.12 : 0.18;
     for (const [a, b] of extraEdges) {
         if (ROT.RNG.getUniform() < extraChance) {

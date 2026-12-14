@@ -52,10 +52,9 @@ export function gainGold(amount, logMessage) {
     }
 }
 
-// 階層に応じた強化値上限（無限階層を想定した関数）
-export function getMaxPlusForFloor(floor) {
-    const safeFloor = Math.max(1, floor || 1);
-    return Math.floor(2 + Math.pow(safeFloor - 1, 0.7) * 1.15);
+// 装備強化値の上限を撤廃
+export function getMaxPlusForFloor(_floor) {
+    return Infinity;
 }
 
 export function getEquipmentDisplayName(equip) {
@@ -132,8 +131,8 @@ export function gainExp(amount, logMessage) {
         player.lv++;
 
         const hpGain = 5 + Math.floor(player.lv / 5);
-        const atkGain = 2 + (player.lv % 3 === 0 ? 1 : 0);
-        const defGain = player.lv % 2 === 0 ? 1 : 0;
+        const atkGain = 2;
+        const defGain = 1;
 
         player.maxHp += hpGain;
         player.hp = Math.min(player.maxHp, player.hp + hpGain);
